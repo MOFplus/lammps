@@ -64,7 +64,7 @@ void PairSAIPMETAL::settings(int narg, char **arg)
     error->all(FLERR, "Pair style saip/metal must be used as sub-style with hybrid/overlay");
 
   cut_global = utils::numeric(FLERR, arg[0], false, lmp);
-  if (narg == 2) tap_flag = utils::numeric(FLERR, arg[1], false, lmp);
+  if (narg == 2) tap_flag = utils::inumeric(FLERR, arg[1], false, lmp);
 }
 
 /* ----------------------------------------------------------------------
@@ -225,7 +225,7 @@ void PairSAIPMETAL::calc_FRep(int eflag, int /* vflag */)
             delki[1] = x[k][1] - x[i][1];
             delki[2] = x[k][2] - x[i][2];
             if (evflag)
-              ev_tally_xyz(k, j, nlocal, newton_pair, 0.0, 0.0, fk[0], fk[1], fk[2], delki[0],
+              ev_tally_xyz(k, i, nlocal, newton_pair, 0.0, 0.0, fk[0], fk[1], fk[2], delki[0],
                            delki[1], delki[2]);
           }
 

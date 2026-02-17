@@ -66,13 +66,11 @@ int LammpsWrapper::extract_setting(const char *keyword)
 void *LammpsWrapper::extract_global(const char *keyword)
 {
     void *val = nullptr;
-    if (lammps_handle) {
 #if defined(LAMMPS_GUI_USE_PLUGIN)
-        val = ((liblammpsplugin_t *)plugin_handle)->extract_global(lammps_handle, keyword);
+    val = ((liblammpsplugin_t *)plugin_handle)->extract_global(lammps_handle, keyword);
 #else
-        val = lammps_extract_global(lammps_handle, keyword);
+    val = lammps_extract_global(lammps_handle, keyword);
 #endif
-    }
     return val;
 }
 
@@ -113,7 +111,7 @@ double LammpsWrapper::extract_variable(const char *keyword)
         ptr = lammps_extract_variable(lammps_handle, keyword, nullptr);
 #endif
     }
-    double val = *((double *)ptr);
+    double val = (ptr) ? *((double *)ptr) : 0.0;
 #if defined(LAMMPS_GUI_USE_PLUGIN)
     ((liblammpsplugin_t *)plugin_handle)->free(ptr);
 #else
@@ -122,14 +120,27 @@ double LammpsWrapper::extract_variable(const char *keyword)
     return val;
 }
 
-int LammpsWrapper::id_count(const char *keyword)
+int LammpsWrapper::id_count(const char *idtype)
 {
     int val = 0;
     if (lammps_handle) {
 #if defined(LAMMPS_GUI_USE_PLUGIN)
-        val = ((liblammpsplugin_t *)plugin_handle)->id_count(lammps_handle, keyword);
+        val = ((liblammpsplugin_t *)plugin_handle)->id_count(lammps_handle, idtype);
 #else
-        val = lammps_id_count(lammps_handle, keyword);
+        val = lammps_id_count(lammps_handle, idtype);
+#endif
+    }
+    return val;
+}
+
+int LammpsWrapper::has_id(const char *idtype, const char *id)
+{
+    int val = 0;
+    if (lammps_handle) {
+#if defined(LAMMPS_GUI_USE_PLUGIN)
+        val = ((liblammpsplugin_t *)plugin_handle)->has_id(lammps_handle, idtype, id);
+#else
+        val = lammps_has_id(lammps_handle, idtype, id);
 #endif
     }
     return val;
@@ -303,7 +314,7 @@ void LammpsWrapper::finalize()
 {
 #if defined(LAMMPS_GUI_USE_PLUGIN)
     if (lammps_handle) {
-        liblammpsplugin_t *lammps = (liblammpsplugin_t *)plugin_handle;
+        auto *lammps = (liblammpsplugin_t *)plugin_handle;
         lammps->close(lammps_handle);
         lammps->mpi_finalize();
         lammps->kokkos_finalize();
@@ -336,6 +347,33 @@ bool LammpsWrapper::config_accelerator(const char *package, const char *category
            0;
 #else
     return lammps_config_accelerator(package, category, setting) != 0;
+#endif
+}
+
+bool LammpsWrapper::config_has_curl_support() const
+{
+#if defined(LAMMPS_GUI_USE_PLUGIN)
+    return ((liblammpsplugin_t *)plugin_handle)->config_has_curl_support() != 0;
+#else
+    return lammps_config_has_curl_support() != 0;
+#endif
+}
+
+bool LammpsWrapper::config_has_png_support() const
+{
+#if defined(LAMMPS_GUI_USE_PLUGIN)
+    return ((liblammpsplugin_t *)plugin_handle)->config_has_png_support() != 0;
+#else
+    return lammps_config_has_png_support() != 0;
+#endif
+}
+
+bool LammpsWrapper::config_has_jpeg_support() const
+{
+#if defined(LAMMPS_GUI_USE_PLUGIN)
+    return ((liblammpsplugin_t *)plugin_handle)->config_has_jpeg_support() != 0;
+#else
+    return lammps_config_has_jpeg_support() != 0;
 #endif
 }
 

@@ -28,6 +28,7 @@
 #include <QImageReader>
 #include <QKeySequence>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPalette>
 #include <QProcess>
 #include <QPushButton>
@@ -37,6 +38,8 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 SlideShow::SlideShow(const QString &fileName, QWidget *parent) :
     QDialog(parent), playtimer(nullptr), imageLabel(new QLabel), imageName(new QLabel("(none)")),
@@ -50,6 +53,7 @@ SlideShow::SlideShow(const QString &fileName, QWidget *parent) :
     imageName->setFrameShape(QFrame::Panel);
     imageName->setAlignment(Qt::AlignCenter);
     imageName->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    imageName->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     auto *shortcut = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_W), this);
     QObject::connect(shortcut, &QShortcut::activated, this, &QWidget::close);
@@ -193,8 +197,8 @@ void SlideShow::loadImage(int idx)
         if (newImage.isNull()) {
             --idx;
         } else {
-            int newheight = (int)newImage.height() * scaleFactor;
-            int newwidth  = (int)newImage.width() * scaleFactor;
+            int newheight = newImage.height() * scaleFactor;
+            int newwidth  = newImage.width() * scaleFactor;
             image         = newImage.scaled(newwidth, newheight, Qt::IgnoreAspectRatio,
                                             Qt::SmoothTransformation);
             imageLabel->setPixmap(QPixmap::fromImage(image));
@@ -212,17 +216,13 @@ void SlideShow::loadImage(int idx)
 
 void SlideShow::quit()
 {
-    LammpsGui *main = nullptr;
-    for (QWidget *widget : QApplication::topLevelWidgets())
-        if (widget->objectName() == "LammpsGui") main = dynamic_cast<LammpsGui *>(widget);
+    auto *main = dynamic_cast<LammpsGui *>(get_main_widget());
     if (main) main->quit();
 }
 
 void SlideShow::stop_run()
 {
-    LammpsGui *main = nullptr;
-    for (QWidget *widget : QApplication::topLevelWidgets())
-        if (widget->objectName() == "LammpsGui") main = dynamic_cast<LammpsGui *>(widget);
+    auto *main = dynamic_cast<LammpsGui *>(get_main_widget());
     if (main) main->stop_run();
 }
 
@@ -234,36 +234,42 @@ void SlideShow::movie()
 
     QDir curdir(".");
     QTemporaryFile concatfile;
-    concatfile.open();
-    for (auto image : imagefiles) {
-        concatfile.write("file '");
-        concatfile.write(curdir.absoluteFilePath(image).toLocal8Bit());
-        concatfile.write("'\n");
-    }
-    concatfile.close();
+    if (concatfile.open()) {
+        for (const auto &image : imagefiles) {
+            concatfile.write("file '");
+            concatfile.write(curdir.absoluteFilePath(image).toLocal8Bit());
+            concatfile.write("'\n");
+        }
+        concatfile.close();
 
-    QStringList args;
-    args << "-y";
-    args << "-safe"
-         << "0";
-    args << "-r"
-         << "10";
-    args << "-f"
-         << "concat";
-    args << "-i" << concatfile.fileName();
-    if (scaleFactor != 1.0) {
-        args << "-vf" << QString("scale=iw*%1:-1").arg(scaleFactor);
-    }
-    args << "-b:v"
-         << "2000k";
-    args << "-r"
-         << "24";
-    args << fileName;
+        QStringList args;
+        args << "-y";
+        args << "-safe"
+             << "0";
+        args << "-r"
+             << "10";
+        args << "-f"
+             << "concat";
+        args << "-i" << concatfile.fileName();
+        if (scaleFactor != 1.0) {
+            args << "-vf" << QString("scale=iw*%1:-1").arg(scaleFactor);
+        }
+        args << "-b:v"
+             << "2000k";
+        args << "-r"
+             << "24";
+        args << fileName;
 
-    auto *ffmpeg = new QProcess(this);
-    ffmpeg->start("ffmpeg", args);
-    ffmpeg->waitForFinished(-1);
-    delete ffmpeg;
+        // NOTE: the button triggering this function is disabled if FFMpeg is missing
+        auto *ffmpeg = new QProcess(this);
+        ffmpeg->start("ffmpeg", args);
+        ffmpeg->waitForFinished(-1);
+        delete ffmpeg;
+    } else {
+        QMessageBox::warning(this, "SlideShow Error",
+                             "Cannot create temporary file for generating movie " +
+                                 concatfile.errorString());
+    }
 }
 
 void SlideShow::first()
@@ -356,9 +362,9 @@ void SlideShow::scaleImage(double factor)
     maxfactor        = qMin((double)maxheight / (double)image.height(), maxfactor);
     maxfactor        = qMin((double)maxwidth / (double)image.width(), maxfactor);
 
-    if (factor > maxfactor) factor = maxfactor;
+    factor = std::min(factor, maxfactor);
     scaleFactor *= factor;
-    if (scaleFactor < 0.25) scaleFactor = 0.25;
+    scaleFactor = std::max(scaleFactor, 0.25);
 
     loadImage(current);
 }

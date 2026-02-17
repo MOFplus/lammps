@@ -13,7 +13,7 @@
 
 /* ----------------------------------------------------------------------
    Contributing author: Ajinkya Hire (Univ. of Florida),
-                        Hendrik Kraß (Univ. of Constance),
+                        Hendrik Krass (Univ. of Constance),
                         Matthias Rupp (Luxembourg Institute of Science and Technology),
                         Richard Hennig (Univ of Florida)
 ---------------------------------------------------------------------- */
@@ -92,17 +92,6 @@ void PairUF3Kokkos<DeviceType>::destroy_4d(TYPE data, typename TYPE::value_type*
   data = TYPE();
   memory->sfree(array);
   array = nullptr;
-}
-
-/* ----------------------------------------------------------------------
- *     global settings
- * ---------------------------------------------------------------------- */
-
-template <class DeviceType> void PairUF3Kokkos<DeviceType>::settings(int narg, char **arg)
-{
-  PairUF3::settings(narg, arg);
-  //1. Determines whether the simulation is 2-body or 2 and 3-body
-  //2. Set nbody_flag, num_of_elements, pot_3b
 }
 
 /* ----------------------------------------------------------------------

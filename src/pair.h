@@ -51,9 +51,11 @@ class Pair : protected Pointers {
   int comm_reverse;        // size of reverse communication (0 if none)
   int comm_reverse_off;    // size of reverse comm even if newton off
 
-  int single_enable;              // 1 if single() routine exists
-  int born_matrix_enable;         // 1 if born_matrix() routine exists
-  int single_hessian_enable;      // 1 if single_hessian() routine exists
+  int single_enable;            // 1 if single() routine exists
+  int born_matrix_enable;       // 1 if born_matrix() routine exists
+  int single_hessian_enable;    // 1 if single_hessian() routine exists
+  int atomic_energy_enable;     // 1 if compute_atomic_energy() routine exists
+
   int restartinfo;                // 1 if pair style writes restart info
   int respa_enable;               // 1 if inner/middle/outer rRESPA routines
   int one_coeff;                  // 1 if allows only one coeff * * call
@@ -64,6 +66,7 @@ class Pair : protected Pointers {
   int finitecutflag;              // 1 if cut depends on finite atom size
   int ghostneigh;                 // 1 if pair style needs neighbors of ghosts
   double **cutghost;              // cutoff for each ghost pair
+  int suffix_flag;                // suffix compatibility flag
 
   int ewaldflag;         // 1 if compatible with Ewald solver
   int pppmflag;          // 1 if compatible with PPPM solver
@@ -140,7 +143,7 @@ class Pair : protected Pointers {
   void write_file(int, char **);
   void init_bitmap(double, double, int, int &, int &, int &, int &);
   virtual void modify_params(int, char **);
-  void compute_dummy(int, int);
+  void compute_dummy(int eflag, int vflag, int alloc = 1);
 
   // need to be public, so can be called by pair_style reaxc
 
@@ -156,6 +159,7 @@ class Pair : protected Pointers {
   virtual void compute_inner() {}
   virtual void compute_middle() {}
   virtual void compute_outer(int, int) {}
+  virtual double compute_atomic_energy(int, NeighList *) { return 0.0; }
 
   virtual double single(int, int, int, int, double, double, double, double &fforce)
   {
@@ -225,8 +229,6 @@ class Pair : protected Pointers {
   virtual void min_xf_get(int) {}
   virtual void min_x_set(int) {}
   virtual void transfer_history(double *, double *, int, int) {}
-  virtual double atom2cut(int) { return 0.0; }
-  virtual double radii2cut(double, double) { return 0.0; }
 
   // management of callbacks to be run from ev_tally()
 
@@ -242,7 +244,6 @@ class Pair : protected Pointers {
  protected:
   int instance_me;      // which Pair class instantiation I am
   int special_lj[4];    // copied from force->special_lj for Kokkos
-  int suffix_flag;      // suffix compatibility flag
 
   // pair_modify settings
   int offset_flag, mix_flag;    // flags for offset and mixing
@@ -264,11 +265,12 @@ class Pair : protected Pointers {
 
  public:
   // custom data type for accessing Coulomb tables
-
+  // NOLINTBEGIN
   typedef union {
     int i;
     float f;
   } union_int_float_t;
+  // NOLINTEND
 
   // Accessor for the INTEL package to determine virial calc for hybrid
 

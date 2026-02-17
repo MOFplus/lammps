@@ -41,6 +41,7 @@
 #include "pair.h"
 #include "random_park.h"
 #include "region.h"
+#include "suffix.h"
 #include "update.h"
 
 #include <cmath>
@@ -281,7 +282,10 @@ int FixWidom::setmask()
 
 void FixWidom::init()
 {
-  if (!atom->mass) error->all(FLERR, "Fix widom requires per atom type masses");
+  if (force->pair && (force->pair->suffix_flag & Suffix::INTEL))
+    error->all(FLERR, Error::NOLASTLINE, "Fix {} is not compatible with /intel pair styles", style);
+
+  if (!atom->mass) error->all(FLERR, Error::NOLASTLINE, "Fix widom requires per atom type masses");
   if (atom->rmass_flag && (comm->me == 0))
     error->warning(FLERR, "Fix widom will use per atom type masses for velocity initialization");
 
@@ -291,14 +295,14 @@ void FixWidom::init()
 
   if (idregion) {
     region = domain->get_region_by_id(idregion);
-    if (!region) error->all(FLERR, "Region {} for fix widom does not exist", idregion);
+    if (!region) error->all(FLERR, Error::NOLASTLINE, "Region {} for fix widom does not exist", idregion);
   }
 
   if (region) {
     if (region->bboxflag == 0)
-      error->all(FLERR,"Fix gcmc region does not support a bounding box");
+      error->all(FLERR, Error::NOLASTLINE, "Fix widom region does not support a bounding box");
     if (region->dynamic_check())
-      error->all(FLERR,"Fix gcmc region cannot be dynamic");
+      error->all(FLERR, Error::NOLASTLINE, "Fix widom region cannot be dynamic");
 
     region_xlo = region->extent_xlo;
     region_xhi = region->extent_xhi;
@@ -356,7 +360,7 @@ void FixWidom::init()
         if (molecule[i] == 0) flag = 1;
     int flagall;
     MPI_Allreduce(&flag,&flagall,1,MPI_INT,MPI_SUM,world);
-    if (flagall && comm->me == 0)
+    if (flagall)
       error->all(FLERR, "All mol IDs should be set for fix widom group atoms");
   }
 
@@ -663,7 +667,7 @@ void FixWidom::attempt_molecule_insertion()
     MathExtra::quat_to_mat(quat,rotmat);
 
     double insertion_energy = 0.0;
-    auto procflag = new bool[natoms_per_molecule];
+    auto *procflag = new bool[natoms_per_molecule];
 
     for (int i = 0; i < natoms_per_molecule; i++) {
       MathExtra::matvec(rotmat,onemol->x[i],molcoords[i]);
@@ -1130,7 +1134,7 @@ void FixWidom::write_restart(FILE *fp)
 void FixWidom::restart(char *buf)
 {
   int n = 0;
-  auto list = (double *) buf;
+  auto *list = (double *) buf;
 
   seed = static_cast<int> (list[n++]);
   random_equal->reset(seed);

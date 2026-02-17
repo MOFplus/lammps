@@ -19,6 +19,7 @@
 #include "fix_reaxff_bonds.h"
 
 #include "atom.h"
+#include "comm.h"
 #include "error.h"
 #include "force.h"
 #include "memory.h"
@@ -28,6 +29,9 @@
 #include "pair_reaxff.h"
 #include "reaxff_api.h"
 
+#include <cmath>
+#include <cstring>
+
 using namespace LAMMPS_NS;
 using namespace FixConst;
 using namespace ReaxFF;
@@ -35,49 +39,37 @@ using namespace ReaxFF;
 /* ---------------------------------------------------------------------- */
 
 FixReaxFFBonds::FixReaxFFBonds(LAMMPS *lmp, int narg, char **arg) :
-  Fix(lmp, narg, arg)
+  Fix(lmp, narg, arg), neighid(nullptr), abo(nullptr), fp(nullptr), lists(nullptr),
+  reaxff(nullptr), list(nullptr)
 {
   //RS additional options for mfp5 dump of bonds
   nbondmax = 0;
   
   if (narg == 7) {
-    if (strcmp(arg[5],"mfp5") != 0) error->all(FLERR, "Illegal fix reaxff/bonds command 1");
+    if (strcmp(arg[5],"mfp5") != 0) error->all(FLERR, Error::NOPOINTER, "Illegal fix reaxff/bonds command 1");
     nbondmax = utils::inumeric(FLERR,arg[6],false,lmp);
     if (nbondmax < 0 )
-      error->all(FLERR,"Illegal fix reaxff/bonds command 2");
+      error->all(FLERR, Error::NOPOINTER, "Illegal fix reaxff/bonds command 2");
 
   }
   //RS end -> plus "else" in next line
-  else if (narg != 5) error->all(FLERR,"Illegal fix reaxff/bonds command");
+  else if (narg != 5) error->all(FLERR, Error::NOPOINTER, "Illegal fix reaxff/bonds command");
 
-  MPI_Comm_rank(world,&me);
-  MPI_Comm_size(world,&nprocs);
-  ntypes = atom->ntypes;
   nmax = atom->nmax;
   compressed = 0;
+  multifile = 0;
+  padflag = 0;
   first_flag = true;
 
   nevery = utils::inumeric(FLERR,arg[3],false,lmp);
+  if (nevery <= 0) error->all(FLERR, 3, "Illegal fix reaxff/bonds nevery value {}", nevery);
 
-  if (nevery <= 0) error->all(FLERR,"Illegal fix reaxff/bonds command");
-
-  if (me == 0) {
-    if (platform::has_compress_extension(arg[4])) {
-      compressed = 1;
-      fp = platform::compressed_write(arg[4]);
-      if (!fp) error->one(FLERR,"Cannot open compressed file");
-    } else fp = fopen(arg[4],"w");
-
-    if (!fp) error->one(FLERR,"Cannot open fix reaxff/bonds file {}: {}",
-                        arg[4],utils::getsyserror());
-  }
+  filename = arg[4];
+  if (filename.rfind('*') != std::string::npos) multifile = 1;
+  if (platform::has_compress_extension(filename)) compressed = 1;
 
   if (atom->tag_consecutive() == 0)
-    error->all(FLERR,"Atom IDs must be consecutive for fix reaxff bonds");
-
-  abo = nullptr;
-  neighid = nullptr;
-  numneigh = nullptr;
+    error->all(FLERR, Error::NOLASTLINE, "Fix reaxff/bonds requires consecutive atom-IDs");
 
   allocate();
 }
@@ -86,11 +78,9 @@ FixReaxFFBonds::FixReaxFFBonds(LAMMPS *lmp, int narg, char **arg) :
 
 FixReaxFFBonds::~FixReaxFFBonds()
 {
-  MPI_Comm_rank(world,&me);
-
   destroy();
 
-  if (me == 0) fclose(fp);
+  if (fp) fclose(fp);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -106,6 +96,9 @@ int FixReaxFFBonds::setmask()
 
 void FixReaxFFBonds::setup(int /*vflag*/)
 {
+  if (atom->natoms > MAXSMALLINT)
+    error->all(FLERR, Error::NOLASTLINE, "Too many atoms for fix {}", style);
+
   // only print output during setup() at the very beginning
   // to avoid duplicate outputs when using multiple run statements
   if (first_flag) end_of_step();
@@ -117,8 +110,9 @@ void FixReaxFFBonds::setup(int /*vflag*/)
 void FixReaxFFBonds::init()
 {
   reaxff = dynamic_cast<PairReaxFF *>(force->pair_match("^reax..",0));
-  if (reaxff == nullptr) error->all(FLERR,"Cannot use fix reaxff/bonds without "
-                                "pair_style reaxff, reaxff/kk, or reaxff/omp");
+  if (reaxff == nullptr)
+    error->all(FLERR, Error::NOLASTLINE, "Cannot use fix reaxff/bonds without "
+               "pair_style reaxff, reaxff/kk, or reaxff/omp");
 }
 
 /* ---------------------------------------------------------------------- */
@@ -126,7 +120,6 @@ void FixReaxFFBonds::init()
 void FixReaxFFBonds::end_of_step()
 {
   Output_ReaxFF_Bonds();
-  if (me == 0) fflush(fp);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -140,7 +133,7 @@ void FixReaxFFBonds::Output_ReaxFF_Bonds()
   double *buf;
 
   int nlocal = atom->nlocal;
-  int nlocal_tot = static_cast<int> (atom->natoms);
+  int nlocal_tot = static_cast<int>(atom->natoms);
 
   if (atom->nmax > nmax) {
     destroy();
@@ -229,7 +222,7 @@ void FixReaxFFBonds::PassBuffer(double *buf, int &nbuf_local)
     buf[j+2] = reaxff->api->workspace->nlp[i];
     buf[j+3] = atom->q[i];
     buf[j+4] = numneigh[i];
-    numbonds = nint(buf[j+4]);
+    numbonds = std::lround(buf[j+4]);
 
     for (k = 5; k < 5+numbonds; k++) {
       buf[j+k] = neighid[i][k-5];
@@ -267,17 +260,34 @@ void FixReaxFFBonds::RecvBuffer(double *buf, int nbuf, int nbuf_local,
   int bi, nj;
   //RS end
 
-  if (me == 0) {
-    fmt::print(fp,"# Timestep {}\n#\n",ntimestep);
-    fmt::print(fp,"# Number of particles {}\n#\n",natoms);
-    fmt::print(fp,"# Max number of bonds per atom {} with coarse bond order cutoff {:5.3f}\n",
+  if (comm->me == 0) {
+    std::string myfile = filename;
+    if (multifile) myfile = utils::star_subst(myfile, update->ntimestep, padflag);
+    if (multifile && fp) {
+      fclose(fp);
+      fp = nullptr;
+    }
+    if (!fp) {
+      if (compressed) {
+        fp = platform::compressed_write(myfile);
+      } else {
+        fp = fopen(myfile.c_str(), "w");
+      }
+      if (!fp)
+        error->one(FLERR, Error::NOLASTLINE,
+                   "Cannot open fix reaxff/bonds file {}: {}", myfile, utils::getsyserror());
+    }
+
+    utils::print(fp,"# Timestep {}\n#\n",ntimestep);
+    utils::print(fp,"# Number of particles {}\n#\n",natoms);
+    utils::print(fp,"# Max number of bonds per atom {} with coarse bond order cutoff {:5.3f}\n",
                maxnum,cutof3);
-    fmt::print(fp,"# Particle connection table and bond orders\n"
+    utils::print(fp,"# Particle connection table and bond orders\n"
                "# id type nb id_1...id_nb mol bo_1...bo_nb abo nlp q\n");
   }
 
   // RS: init the complete copy buffer for bondord and bondtab
-  if (me == 0) {
+  if (comm->me == 0) {
     for (i = 0; i < nbondmax; i++){
       bondtab[i*2]   = 0;
       bondtab[i*2+1] = 0;
@@ -288,23 +298,23 @@ void FixReaxFFBonds::RecvBuffer(double *buf, int nbuf, int nbuf_local,
   bi = 0;  
   //RS end
   j = 2;
-  if (me == 0) {
-    for (inode = 0; inode < nprocs; inode ++) {
+  if (comm->me == 0) {
+    for (inode = 0; inode < comm->nprocs; inode ++) {
       if (inode == 0) {
         nlocal_tmp = nlocal;
       } else {
         MPI_Irecv(&buf[0],nbuf,MPI_DOUBLE,inode,0,world,&irequest);
         MPI_Wait(&irequest,MPI_STATUS_IGNORE);
-        nlocal_tmp = nint(buf[0]);
+        nlocal_tmp = std::lround(buf[0]);
       }
       j = 2;
       for (i = 0; i < nlocal_tmp; i ++) {
         itag = static_cast<tagint> (buf[j-1]);
-        itype = nint(buf[j+0]);
+        itype = std::lround(buf[j+0]);
         sbotmp = buf[j+1];
         nlptmp = buf[j+2];
         avqtmp = buf[j+3];
-        numbonds = nint(buf[j+4]);
+        numbonds = std::lround(buf[j+4]);
 
         auto mesg = fmt::format(" {} {} {}",itag,itype,numbonds);
         for (k = 5; k < 5+numbonds; k++) {
@@ -322,7 +332,7 @@ void FixReaxFFBonds::RecvBuffer(double *buf, int nbuf, int nbuf_local,
         j += (1+numbonds);
 
         mesg += fmt::format("{:14.3f}{:14.3f}{:14.3f}\n",sbotmp,nlptmp,avqtmp);
-        fmt::print(fp, mesg);
+        utils::print(fp, mesg);
 
         //RS write bonds to bontab/bondord for mfp5 dumping if nbondmax >0
         if (nbondmax > 0) {
@@ -350,18 +360,10 @@ void FixReaxFFBonds::RecvBuffer(double *buf, int nbuf, int nbuf_local,
     MPI_Isend(&buf[0],nbuf_local,MPI_DOUBLE,0,0,world,&irequest2);
     MPI_Wait(&irequest2,MPI_STATUS_IGNORE);
   }
-  if (me == 0) fputs("# \n",fp);
-
-}
-
-/* ---------------------------------------------------------------------- */
-
-int FixReaxFFBonds::nint(const double &r)
-{
-  int i = 0;
-  if (r>0.0) i = static_cast<int>(r+0.5);
-  else if (r<0.0) i = static_cast<int>(r-0.5);
-  return i;
+  if (fp) {
+    fputs("# \n",fp);
+    fflush(fp);
+  }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -387,12 +389,25 @@ void FixReaxFFBonds::allocate()
   memory->create(neighid,nmax,MAXREAXBOND,"reaxff/bonds:neighid");
   memory->create(numneigh,nmax,"reaxff/bonds:numneigh");
   //RS allocate bondtab only on master 
-  if (me==0){
+  if (comm->me==0){
     bondtab = new int[nbondmax*2];
     bondord = new double[nbondmax];
   }
   //RS end
 }
+
+/* ---------------------------------------------------------------------- */
+
+int FixReaxFFBonds::modify_param(int narg, char **arg)
+{
+  if (strcmp(arg[0], "pad") == 0) {
+    if (narg < 2) utils::missing_cmd_args(FLERR, "fix_modify pad", error);
+    padflag = utils::inumeric(FLERR, arg[1], false, lmp);
+    return 2;
+  }
+  return 0;
+}
+
 
 /* ---------------------------------------------------------------------- */
 

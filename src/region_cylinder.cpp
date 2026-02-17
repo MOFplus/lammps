@@ -26,8 +26,6 @@ using namespace LAMMPS_NS;
 
 static constexpr double BIG = 1.0e20;
 
-enum { CONSTANT, VARIABLE };
-
 /* ---------------------------------------------------------------------- */
 
 RegCylinder::RegCylinder(LAMMPS *lmp, int narg, char **arg) :
@@ -197,7 +195,7 @@ RegCylinder::RegCylinder(LAMMPS *lmp, int narg, char **arg) :
   // extent of cylinder
   // for variable radius, uses initial radius
 
-  if (interior) {
+  if (interior && !dynamic && !varshape) {
     bboxflag = 1;
     if (axis == 'x') {
       extent_xlo = lo;

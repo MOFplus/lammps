@@ -1,6 +1,6 @@
 id: org.lammps.lammps-gui
 runtime: org.kde.Platform
-runtime-version: "5.15-23.08"
+runtime-version: "5.15-24.08"
 sdk: org.kde.Sdk
 command: lammps-gui
 finish-args:
@@ -88,6 +88,7 @@ modules:
       - -D PKG_QTB=yes
       - -D PKG_REACTION=yes
       - -D PKG_REAXFF=yes
+      - -D PKG_RHEO=yes
       - -D PKG_RIGID=yes
       - -D PKG_SHOCK=yes
       - -D PKG_SMTBQ=yes
@@ -106,7 +107,8 @@ modules:
       - -D CMAKE_BUILD_TYPE=Release
       - -D DOWNLOAD_POTENTIALS=no
       - -D BUILD_TOOLS=yes
+      - -D BUILD_WHAM=yes
     sources:
       - type: git
         url: https://github.com/lammps/lammps.git
-        branch: release
+        branch: stable

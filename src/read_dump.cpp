@@ -80,7 +80,7 @@ ReadDump::~ReadDump()
 void ReadDump::command(int narg, char **arg)
 {
   if (domain->box_exist == 0)
-    error->all(FLERR,"Read_dump command before simulation box is defined");
+    error->all(FLERR,"Read_dump command before simulation box is defined" + utils::errorurl(33));
 
   if (narg < 2) utils::missing_cmd_args(FLERR, "read_dump", error);
 
@@ -345,7 +345,7 @@ bigint ReadDump::seek(bigint nrequest, int exact)
 
 bigint ReadDump::next(bigint ncurrent, bigint nlast, int nevery, int nskip)
 {
-  int ifile,eofflag;
+  int ifile = 0, eofflag = 0;
   bigint ntimestep;
 
   // proc 0 finds the timestep in its first reader
@@ -442,7 +442,8 @@ bigint ReadDump::next(bigint ncurrent, bigint nlast, int nevery, int nskip)
 
 void ReadDump::header(int fieldinfo)
 {
-  int boxinfo, triclinic_snap;
+  int boxinfo = 0;
+  int triclinic_snap;
   int fieldflag,xflag,yflag,zflag;
 
   if (filereader) {
@@ -710,12 +711,14 @@ void ReadDump::read_atoms()
         while (nsend < nread) {
           lo = MAX(ofirst,rfirst);
           hi = MIN(olast,rlast);
-          if (otherproc)    // send to otherproc or copy to self
-            MPI_Send(&buf[nsend][0],(hi-lo)*nfield,MPI_DOUBLE,
+          int numel = (hi-lo)*nfield;
+          if (otherproc && numel > 0) { // send to otherproc or copy to self
+            MPI_Send(&buf[nsend][0],numel,MPI_DOUBLE,
                      otherproc,0,clustercomm);
+          }
           else
             memcpy(&fields[rfirst][0],&buf[nsend][0],
-                   (hi-lo)*nfield*sizeof(double));
+                   numel*sizeof(double));
           nsend += hi-lo;
           if (hi == olast) {
             otherproc++;
@@ -813,6 +816,7 @@ void ReadDump::process_atoms()
   double **x = atom->x;
   double **v = atom->v;
   double *q = atom->q;
+  double *apip_lambda = atom->apip_lambda;
   double **f = atom->f;
   tagint *tag = atom->tag;
   imageint *image = atom->image;
@@ -861,6 +865,9 @@ void ReadDump::process_atoms()
           break;
         case Reader::Q:
           q[m] = fields[i][ifield];
+          break;
+        case Reader::APIP_LAMBDA:
+          apip_lambda[m] = fields[i][ifield];
           break;
         case Reader::VY:
           v[m][1] = fields[i][ifield];
@@ -967,6 +974,19 @@ void ReadDump::process_atoms()
       }
     }
 
+    // check if atom type is valid
+
+    if ((itype < 1) || (itype > atom->ntypes)) {
+      tagint newtag = i + 1;
+      if ((atom->tag_enable) && (atom->map_tag_max > 0)) {
+        newtag += atom->map_tag_max;
+      } else {
+        newtag += atom->natoms;
+      }
+      error->all(FLERR, Error::NOLASTLINE, "Atom type {} for new atom-ID {} is out of range",
+                 itype, newtag);
+    }
+
     // create the atom on proc that owns it
     // reset v,image ptrs in case they are reallocated
 
@@ -977,6 +997,7 @@ void ReadDump::process_atoms()
     tag = atom->tag;
     v = atom->v;
     q = atom->q;
+    apip_lambda = atom->apip_lambda;
     image = atom->image;
 
     // set atom attributes from other dump file fields
@@ -1000,6 +1021,9 @@ void ReadDump::process_atoms()
         break;
       case Reader::Q:
         q[m] = fields[i][ifield];
+        break;
+      case Reader::APIP_LAMBDA:
+        apip_lambda[m] = fields[i][ifield];
         break;
       case Reader::IX:
         xbox = static_cast<int> (fields[i][ifield]);
@@ -1061,7 +1085,7 @@ void ReadDump::migrate_old_atoms()
   for (int i = 0; i < nlocal; i++)
     procassign[i] = tag[i] % comm->nprocs;
 
-  auto irregular = new Irregular(lmp);
+  auto *irregular = new Irregular(lmp);
   irregular->migrate_atoms(1,1,procassign);
   delete irregular;
 
@@ -1084,7 +1108,7 @@ void ReadDump::migrate_new_atoms()
     procassign[i] = mtag % comm->nprocs;
   }
 
-  auto irregular = new Irregular(lmp);
+  auto *irregular = new Irregular(lmp);
   int nrecv = irregular->create_data(nnew,procassign,1);
   int newmaxnew = MAX(nrecv,maxnew);
   newmaxnew = MAX(newmaxnew,1);    // avoid null pointer
@@ -1121,7 +1145,7 @@ void ReadDump::migrate_atoms_by_coords()
 
   if (domain->triclinic) domain->x2lamda(atom->nlocal);
   domain->reset_box();
-  auto irregular = new Irregular(lmp);
+  auto *irregular = new Irregular(lmp);
   irregular->migrate_atoms(1);
   delete irregular;
   if (domain->triclinic) domain->lamda2x(atom->nlocal);
@@ -1133,7 +1157,7 @@ void ReadDump::migrate_atoms_by_coords()
 
 int ReadDump::fields_and_keywords(int narg, char **arg)
 {
-  // per-field vectors, leave space for ID and TYPE
+  // per-field vectors, leave extra space for ID and TYPE
 
   fieldtype = new int[narg+2];
   fieldlabel = new char*[narg+2];
@@ -1151,6 +1175,7 @@ int ReadDump::fields_and_keywords(int narg, char **arg)
   nfield = 0;
   fieldtype[nfield++] = Reader::ID;
   if (iarg < narg) {
+    // must include type field since we found "add yes" or "add keep"
     if (comm->me == 0) utils::logmesg(lmp, "Adding 'type' field to requested per-atom fields\n");
     fieldtype[nfield++] = Reader::TYPE;
   }
@@ -1163,14 +1188,19 @@ int ReadDump::fields_and_keywords(int narg, char **arg)
     if (type < 0) break;
     if (type == Reader::Q && !atom->q_flag)
       error->all(FLERR,"Read dump of charge property that isn't supported by atom style");
-    fieldtype[nfield++] = type;
+    if (type == Reader::APIP_LAMBDA && !atom->apip_lambda_flag)
+      error->all(FLERR,"Read dump of apip_lambda property that isn't supported by atom style");
+
     iarg++;
+    if (type == Reader::ID) continue; // already present since added by default
+    if ((type == Reader::TYPE) && (nfield > 1) && (fieldtype[1] == Reader::TYPE)) continue;
+    fieldtype[nfield++] = type;
   }
 
   // check for no fields
 
   if (fieldtype[nfield-1] == Reader::ID || fieldtype[nfield-1] == Reader::TYPE)
-    error->all(FLERR,"Read_dump must use at least either 'id' or 'type' field");
+    error->all(FLERR,"Read_dump command has no or invalid attribute fields");
 
   if (domain->dimension == 2) {
     for (int i = 0; i < nfield; i++)
@@ -1182,7 +1212,7 @@ int ReadDump::fields_and_keywords(int narg, char **arg)
   for (int i = 0; i < nfield; i++)
     for (int j = i+1; j < nfield; j++)
       if (fieldtype[i] == fieldtype[j])
-        error->all(FLERR,"Duplicate fields in read_dump command");
+        error->all(FLERR,"Duplicate fields {} and {} in read_dump command", arg[i], arg[j]);
 
   // parse optional args
 
@@ -1252,6 +1282,10 @@ int ReadDump::fields_and_keywords(int narg, char **arg)
       if (iarg+2 > narg) utils::missing_cmd_args(FLERR, "read_dump format", error);
       delete[] readerstyle;
       readerstyle = utils::strdup(arg[iarg+1]);
+      // adjust first field type added by default depending on format
+      if (strcmp(readerstyle, "xyz") == 0) fieldtype[0] = Reader::TYPE;
+      if (strcmp(readerstyle, "native") == 0) fieldtype[0] = Reader::ID;
+      if (strcmp(readerstyle, "molfile") == 0) fieldtype[0] = Reader::TYPE;
       iarg += 2;
       break;
     } else error->all(FLERR,"Unknown read_dump keyword: {}",arg[iarg]);
@@ -1288,6 +1322,7 @@ int ReadDump::whichtype(char *str)
   else if (strcmp(str,"vy") == 0) type = Reader::VY;
   else if (strcmp(str,"vz") == 0) type = Reader::VZ;
   else if (strcmp(str,"q") == 0) type = Reader::Q;
+  else if (strcmp(str,"apip_lambda") == 0) type = Reader::APIP_LAMBDA;
   else if (strcmp(str,"ix") == 0) type = Reader::IX;
   else if (strcmp(str,"iy") == 0) type = Reader::IY;
   else if (strcmp(str,"iz") == 0) type = Reader::IZ;

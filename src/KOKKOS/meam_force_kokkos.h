@@ -17,7 +17,6 @@ void MEAMKokkos<DeviceType>::meam_force(
 {
   EV_FLOAT ev;
 
-  this->eflag_either = eflag_either;
   this->eflag_global = eflag_global;
   this->eflag_atom = eflag_atom;
   this->vflag_global = vflag_global;
@@ -75,9 +74,9 @@ void MEAMKokkos<DeviceType>::meam_force(
     if (vflag_atom) Kokkos::Experimental::contribute(d_vatom, dup_vatom);
 
     // free duplicated memory
-    dup_f = decltype(dup_f)();
-    if (eflag_atom) dup_eatom = decltype(dup_eatom)();
-    if (vflag_atom) dup_vatom = decltype(dup_vatom)();
+    dup_f = {};
+    if (eflag_atom) dup_eatom = {};
+    if (vflag_atom) dup_vatom = {};
   }
 }
 
@@ -144,8 +143,8 @@ KOKKOS_INLINE_FUNCTION void MEAMKokkos<DeviceType>::operator()(TagMEAMForce<NEIG
                                    decltype(ndup_vatom)>::get(dup_vatom, ndup_vatom);
   auto a_vatom = v_vatom.template access<AtomicDup_v<NEIGHFLAG, DeviceType>>();
 
+  fnoffset = d_offset[ii];
   i = d_ilist_half[ii];
-  fnoffset = d_offset[i];
   third = 1.0 / 3.0;
   sixth = 1.0 / 6.0;
 
