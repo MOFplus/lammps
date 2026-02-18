@@ -532,7 +532,7 @@ void FixQEqGauss::pre_force(int /*vflag*/)
   // need to be atom->nmax in length
 
   if (atom->nmax > nmax) reallocate_storage();
-  if (n > n_cap*DANGER_ZONE || m_fill > m_cap*DANGER_ZONE)
+  if (n > n_cap*DANGER_ZONE_ || m_fill > m_cap*DANGER_ZONE_)
     reallocate_matrix();
 
   if (efield) get_chi_field();

@@ -4144,7 +4144,7 @@ void lammps_scatter_atoms(void *handle, const char *name, int dtype, int count, 
             vector[m] = dptr[i];
 
       } else {
-        if (type == 1) {
+        if (dtype == 1) {
           for (i = 0; i < natoms; i++) {
             if ((m = lmp->atom->map(i+1)) >= 0) {
               offset = count*i;
@@ -4315,7 +4315,7 @@ void lammps_scatter_atoms_subset(void *handle, const char *name, int dtype,
         }
 
       } else {
-        if (type == 1) {
+        if (dtype == 1) {
           for (i = 0; i < ndata; i++) {
             id = ids[i];
             if ((m = lmp->atom->map(id)) >= 0) {
@@ -5848,7 +5848,7 @@ void lammps_scatter(void *handle, const char *name, int dtype, int count, void *
             vector[m] = dptr[i];
 
       } else {
-        if (type == 1) {
+        if (dtype == 1) {
           for (i = 0; i < natoms; i++) {
             if ((m = lmp->atom->map(i+1)) >= 0) {
               offset = count*i;
@@ -6107,7 +6107,7 @@ void lammps_scatter_subset(void *handle, const char *name, int dtype, int count,
         }
 
       } else {
-        if (type == 1) {
+        if (dtype == 1) {
           for (i = 0; i < ndata; i++) {
             id = ids[i];
             if ((m = lmp->atom->map(id)) >= 0) {

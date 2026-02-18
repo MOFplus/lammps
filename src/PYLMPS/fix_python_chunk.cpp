@@ -98,7 +98,8 @@ FixPythonChunk::FixPythonChunk(LAMMPS *lmp, int narg, char **arg) :
     error->all(FLERR,"Could not find Python function");
   }
 
-  lmpPtr = PY_VOID_POINTER(lmp);
+  //lmpPtr = PY_VOID_POINTER(lmp);
+  lmpPtr = PyCapsule_New((void *)lmp, nullptr, nullptr);
 
 }
 

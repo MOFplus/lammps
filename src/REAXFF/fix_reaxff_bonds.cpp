@@ -374,7 +374,7 @@ void FixReaxFFBonds::destroy()
   memory->destroy(neighid);
   memory->destroy(numneigh);
   //RS delete bondtab only on master
-  if (me == 0) {
+  if (comm->me == 0) {
     delete [] bondtab;
     delete [] bondord;
   }

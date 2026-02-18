@@ -36,7 +36,7 @@ FixStyle(qeq/gauss,FixQEqGauss);
 #include "fix.h"
 
 #define SQR(x) ((x) * (x))
-#define DANGER_ZONE 0.90
+#define DANGER_ZONE_ 0.90 // RS added underscore to avoid conflict
 #define MIN_CAP 50
 #define SAFE_ZONE 1.2
 #define MIN_NBRS 100

@@ -164,19 +164,19 @@ void PairManybodyDonorAcceptorSFG::compute(int eflag, int vflag)
       r_DA[0] = x[j][0] - x[i][0];
       r_DA[1] = x[j][1] - x[i][1];
       r_DA[2] = x[j][2] - x[i][2];
-      domain->minimum_image(r_DA);
+      domain->minimum_image(FLERR, r_DA);
       r_DA_sq = r_DA[0]*r_DA[0] + r_DA[1]*r_DA[1] + r_DA[2]*r_DA[2];
       norm_da = sqrt(r_DA_sq);
 
       r_DC1[0] = x[c1_id][0] - x[i][0];
       r_DC1[1] = x[c1_id][1] - x[i][1];
       r_DC1[2] = x[c1_id][2] - x[i][2];
-      domain->minimum_image(r_DC1);
+      domain->minimum_image(FLERR, r_DC1);
 
       r_DC2[0] = x[c2_id][0] - x[i][0];
       r_DC2[1] = x[c2_id][1] - x[i][1];
       r_DC2[2] = x[c2_id][2] - x[i][2];
-      domain->minimum_image(r_DC2);
+      domain->minimum_image(FLERR, r_DC2);
 
       r_DCC[0] = - (r_DC1[0] + r_DC2[0]);
       r_DCC[1] = - (r_DC1[1] + r_DC2[1]);

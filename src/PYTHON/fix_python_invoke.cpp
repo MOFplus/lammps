@@ -203,21 +203,3 @@ double FixPythonInvoke::compute_scalar()
 {
   return py_energy;
 }
-
-/* ---------------------------------------------------------------------- */
-/*  RS .. add callback for minimize                                       */
-
-void FixPythonInvoke::min_setup(int vflag)
-{
-  post_force(vflag);
-}
-
-void FixPythonInvoke::min_post_force(int vflag)
-{
-  post_force(vflag);
-}
-
-double FixPythonInvoke::compute_scalar()
-{
-  return py_energy;
-}
