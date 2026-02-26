@@ -28,7 +28,7 @@ DumpStyle(mfp5,DumpMFP5)
 #include "hdf5.h"
 
 #include "fix.h"
-#include "fix_reaxff_bonds.h"
+// #include "fix_reaxff_bonds.h"
 
 
 namespace LAMMPS_NS {
@@ -54,8 +54,8 @@ class DumpMFP5 : public Dump {
   hid_t charges_dset;
   hid_t cell_dset;
   // hid_t thermo_dset;
-  hid_t bondtab_dset;
-  hid_t bondord_dset;
+  // hid_t bondtab_dset;
+  // hid_t bondord_dset;
 
   // data arrays and intervals
   int every_dump;
@@ -78,7 +78,7 @@ class DumpMFP5 : public Dump {
 
   int dump_count;
 
-  FixReaxFFBonds *rxbfix;
+  // FixReaxFFBonds *rxbfix;
 
   void init_style() override;
   int modify_param(int, char **) override;

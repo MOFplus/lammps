@@ -32,6 +32,14 @@ this implies changes in REAXFF/fix_reaxff_bonds.cpp and in thermo.cpp
 WARNING: i am pretty sure that there are better (proper) ways to do this and the current construction is only becasue i am too stupid to understand how to do it right
          BUT it works 
 
+RS Notes 2026
+The problem have been solved!! Set up lammps preperly and then run the test_hdf5() method in pylmps.py
+to check if the hdf5 library linked to h5py and lammps is the same.
+
+Now the dump does NOT open the hdf5 file but receives the file handle (lon long uint) from pylmps.
+Now no refeernce to either theomo nor reaxff fix bonds is needed. Both thermo and the fix write 
+independently to the hdf5 file and the dump just writes the atom data. This is much cleaner and more modular than before.
+
 */
 
 #include <cmath>
@@ -50,10 +58,11 @@ WARNING: i am pretty sure that there are better (proper) ways to do this and the
 #include "force.h"
 #include "memory.h"
 #include "version.h"
-// #include "thermo.h"
+// not necessary anymore .. just keep it as a ref for the moment and delete later
+// #include "thermo.h" 
 
-#include "fix_reaxff_bonds.h"
-#include "modify.h"
+// #include "fix_reaxff_bonds.h"
+// #include "modify.h"
 
 using namespace LAMMPS_NS;
 
@@ -105,9 +114,9 @@ DumpMFP5::DumpMFP5(LAMMPS *lmp, int narg, char **arg) : Dump(lmp, narg, arg)
   every_cell = -1;
   every_restart = -1;
   // every_thermo = -1;
-  every_bond = -1;
+  // every_bond = -1;
 
-  dump_count = 0; // this counter is only to syncronize the thermo dumping becasue thermo is done after dump in the cycle
+  dump_count = 0;  // this is used to generate or append to datasets ... need to be able to append ... check how to do this.
 
   // hdf5id should be nonzero if anything has been passed here
   hdf5id = 0;
@@ -195,12 +204,12 @@ DumpMFP5::DumpMFP5(LAMMPS *lmp, int narg, char **arg) : Dump(lmp, narg, arg)
       iarg+=1;
       n_parsed = element_args(narg-iarg, &arg[iarg], &every_thermo);
       if (n_parsed<0) error->all(FLERR, "Illegal dump mfp5 command"); */
-    } else if (strcmp(arg[iarg], "bond")==0) {
+      /* } else if (strcmp(arg[iarg], "bond")==0) {
       every_bond = default_every;
       iarg+=1;
       n_parsed = element_args(narg-iarg, &arg[iarg], &every_bond);
       if (n_parsed<0) error->all(FLERR, "Illegal dump mfp5 command");
-      iarg += n_parsed;
+      iarg += n_parsed; */
     } else {
       printf("DEBUG iarg: %d arg[iarg] %s\n", iarg, arg[iarg]);
       error->all(FLERR, "Invalid argument to dump mfp5");
@@ -213,7 +222,7 @@ DumpMFP5::DumpMFP5(LAMMPS *lmp, int narg, char **arg) : Dump(lmp, narg, arg)
     if (every_vel <0) size_one+=domain->dimension;
     if (every_image <0) size_one+=domain->dimension; // RS add image to restart info (we mgiht switch this off if nonperiodic)
   }
-
+  /*
   // if bond are written get corresponding fix
   // TBI check if fix exists .. we should take care for this with pylmps but a safety check would be good
   // we do this here depending on whether every_bond >= 0 .. this should be set only in case of reaxff 
@@ -223,6 +232,7 @@ DumpMFP5::DumpMFP5(LAMMPS *lmp, int narg, char **arg) : Dump(lmp, narg, arg)
     rxbfix = (FixReaxFFBonds *) modify->get_fix_by_style("reaxff/bonds")[0]; // pick first element .. there should only be one such fix
     printf("DEBUG DEBUG size of nmaxbonds %d\n", rxbfix->nbondmax);
   }
+  */
 
 //  printf ("size_one is %d\n", size_one);
 
@@ -309,12 +319,14 @@ DumpMFP5::~DumpMFP5()
       H5Dclose(thermo_dset);
     }     
   } */
+  /*
   if (every_bond>=0) {
     if (me==0) {
       H5Dclose(bondtab_dset);
       H5Dclose(bondord_dset);
-    }    
-  }  if (every_restart>=0 && me==0) {
+    }
+  */    
+  if (every_restart>=0 && me==0) {
     H5Dclose(rest_xyz_dset);    
     H5Dclose(rest_vel_dset);    
     H5Dclose(rest_cell_dset);
@@ -325,7 +337,7 @@ DumpMFP5::~DumpMFP5()
     H5Gclose(traj_group);
     H5Gclose(stage_group);
     H5Gclose(restart_group);
-    H5Fclose(mfp5file);
+    // H5Fclose(mfp5file);  // RS do not close the file .. only groups and datasets which will be opned again if the fix comes back
     //printf("mfp5 dump file closed\n");
   }
 }
@@ -350,7 +362,7 @@ void DumpMFP5::openfile()
   hid_t root_group;
   herr_t err;
   hsize_t nobj;
-  char memb_name[256];
+  // char memb_name[256];
 
   if (me == 0) {
     // me == 0 _> do only on master node
@@ -359,7 +371,8 @@ void DumpMFP5::openfile()
       mfp5file = (hid_t) hdf5id; // just use the passed hdf5id and do not open a file here
     } else {
       // printf("DEBUG: opening mfp5 file %s\n", filename);
-      mfp5file = H5Fopen(filename, H5F_ACC_RDWR, H5P_DEFAULT);
+      // mfp5file = H5Fopen(filename, H5F_ACC_RDWR, H5P_DEFAULT);
+      printf ("ERROR: No hdf5id passed to dump_mfp5 ... cannot access hdf5 file\n");
     }
     //printf("file %s opened \n", filename);
     /* 
@@ -403,15 +416,15 @@ void DumpMFP5::openfile()
       cell_dset = H5Dopen(traj_group, "cell", H5P_DEFAULT);
       //printf("mfp5 cell dset opened\n");
     }
-/*     if (every_thermo>0) {
+    /* if (every_thermo>0) {
       thermo_dset = H5Dopen(traj_group, "thermo", H5P_DEFAULT);
       //printf("mfp5 thermo dset opened\n");
     } */
-    if (every_bond>0) {
+    /* if (every_bond>0) {
       bondtab_dset = H5Dopen(traj_group, "bondtab", H5P_DEFAULT);
       bondord_dset = H5Dopen(traj_group, "bondord", H5P_DEFAULT);
       //printf("mfp5 bond dset opened\n");
-    }
+    }  */
     if (every_restart>0) {
       rest_xyz_dset = H5Dopen(restart_group, "xyz", H5P_DEFAULT);
       rest_vel_dset = H5Dopen(restart_group, "vel", H5P_DEFAULT);
@@ -652,7 +665,7 @@ void DumpMFP5::write_frame()
       statcode = append_data(thermo_dset, 2, output->thermo->thermo_values);
     }
   } */
-  if (every_bond>0 && local_step % (every_bond*every_dump) == 0) {
+  /*  if (every_bond>0 && local_step % (every_bond*every_dump) == 0) {
     // take array of thermo_values from thermo object (public array)
     if (dump_count == 0) {
       statcode = write_data_int(bondtab_dset, 3, rxbfix->bondtab);
@@ -661,7 +674,7 @@ void DumpMFP5::write_frame()
       statcode = append_data_int(bondtab_dset, 3, rxbfix->bondtab);
       statcode = append_data(bondord_dset, 2, rxbfix->bondord);
     }
-  }
+  } */
 
 
   if (every_restart>0){
