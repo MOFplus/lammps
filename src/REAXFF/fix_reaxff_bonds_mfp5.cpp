@@ -309,8 +309,8 @@ void FixReaxFFBondsMFP5::RecvBuffer(double *buf, int nbuf, int nbuf_local,
         for (k = 5; k < 5+numbonds; k++) {
           jtag = static_cast<tagint> (buf[j+k]);
         }
-        j += (5+numbonds);
-        j ++;
+        j += (5+numbonds); // this is a bit weird but the j is the origninal index that needs to be properly
+        j ++;              // counted up ... we use nj later as a base for the k loop
         j += (1+numbonds);
 
         //RS write bonds to bontab/bondord for mfp5 dumping if nbondmax >0
@@ -324,9 +324,6 @@ void FixReaxFFBondsMFP5::RecvBuffer(double *buf, int nbuf, int nbuf_local,
               bondtab[bi*2]   = itag;
               bondtab[bi*2+1] = jtag;
               bondord[bi]     = buf[nj+1+numbonds+k];
-
-              printf("DEBUG §§ %5d %5d %5d %12.3f\n", bi, itag, jtag, bondord[bi]);
-
               bi += 1;
             }
           }
