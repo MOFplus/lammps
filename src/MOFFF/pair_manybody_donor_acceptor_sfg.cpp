@@ -76,7 +76,7 @@ void PairManybodyDonorAcceptorSFG::compute(int eflag, int vflag)
   int i,j,m,ii,jj,inum,jnum,itype,jtype,iatom,imol;
   tagint tagprev;
   double delx,dely,delz,rsq,r_DA_sq,rsq2,d_DA,r2;
-  double factor_hb,force_angle,force_kernel,evdwl,eng_lj,ehbond,force_switch;
+	  double force_angle,force_kernel,evdwl,eng_lj,ehbond,force_switch;
   double c,s,a,b,ac,a11,a12,a22,vx1,vx2,vy1,vy2,vz1,vz2,d;
   double fj[3],fc1[3],fc2[3],r_DA[3],delr2[3],r_DC1[3],r_DC2[3];
   double r2inv,r10inv;
@@ -130,7 +130,6 @@ void PairManybodyDonorAcceptorSFG::compute(int eflag, int vflag)
     jnum = numneigh[i];
     for (jj = 0; jj < jnum; jj++) {
       j = jlist[jj];
-      factor_hb = special_lj[sbmask(j)];
       j &= NEIGHMASK;
 
       jtype = type[j];
