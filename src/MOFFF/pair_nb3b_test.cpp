@@ -44,7 +44,7 @@ using namespace MathSpecial;
 
 Pairnb3nTest::Pairnb3nTest(LAMMPS *lmp) : Pair(lmp)
 {
-  no_virial_fdotr_compute = 1;
+  no_virial_fdotr_compute = 0;
   restartinfo = 0;
   single_enable = 0;
   manybody_flag = 1;
@@ -200,7 +200,9 @@ void Pairnb3nTest::compute(int eflag, int vflag)
       }
     }
   }
-
+  if (vflag_fdotr) {
+    virial_fdotr_compute();
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -288,3 +290,9 @@ void Pairnb3nTest::init_style()
   neighbor->add_request(this, NeighConst::REQ_FULL);
 }
 
+double Pairnb3nTest::init_one(int i, int j)
+{
+  if (setflag[i][j] == 0) error->all(FLERR, "All pair coeffs are not set");
+
+  return cutoff;
+}

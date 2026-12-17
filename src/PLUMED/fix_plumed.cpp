@@ -410,7 +410,6 @@ void FixPlumed::post_force(int /* vflag */)
   p->cmd("setForces", &atom->f[0][0]);
   p->cmd("setMasses", &masses[0]);
   p->cmd("setCharges", &charges[0]);
-  p->cmd("getBias", &bias);
 
   // Pass virial to plumed
   // If energy is needed plmd_virial is equal to LAMMPS' virial
@@ -475,6 +474,11 @@ void FixPlumed::post_force(int /* vflag */)
   }
   // do the real calculation:
   p->cmd("performCalc");
+
+  // get the bias energy of THIS step (getBias copies the current value, so it
+  // must be called after performCalc, otherwise compute_scalar() returns the bias
+  // of the previous force call and the energy lags behind the forces)
+  p->cmd("getBias", &bias);
 
   if (plumedStopCondition) timer->force_timeout();
 

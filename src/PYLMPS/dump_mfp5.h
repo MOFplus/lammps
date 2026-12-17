@@ -46,6 +46,7 @@ class DumpMFP5 : public Dump {
   long long int hdf5id;      // use this to store the hdf5 file id that is passed in via the dump command from pylmps
   hid_t stage_group, traj_group, restart_group;
   hid_t rest_xyz_dset, rest_vel_dset, rest_cell_dset, rest_img_dset;
+  hid_t nstep_attr, valid_attr;
 
   hid_t xyz_dset;
   hid_t img_dset;

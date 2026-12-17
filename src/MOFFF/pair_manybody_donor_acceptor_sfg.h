@@ -32,12 +32,11 @@ class PairManybodyDonorAcceptorSFG : public Pair {
   void settings(int, char **) override;
   void coeff(int, char **) override;
   void init_style() override;
-  // double init_one(int, int) override;
+  double init_one(int, int) override;
   // double single(int, int, int, int, double, double, double, double &) override;
 
  protected:
   double cutoff_dsf;
-
 
   struct Param {
     double dp_0, ds_0, a_p, a_s, rp_0, rs_0;
@@ -55,7 +54,7 @@ class PairManybodyDonorAcceptorSFG : public Pair {
   void allocate();
 };
 
-}    
+}    // namespace LAMMPS_NS
 
 #endif
 #endif

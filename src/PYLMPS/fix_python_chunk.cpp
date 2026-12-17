@@ -224,8 +224,6 @@ void FixPythonChunk::post_force(int /*vflag*/)
       _import_array(); 
     }
 
-    printf("DEBUG DEBUG nchunk %d\n", nchunk);
-
     npy_intp dims[2]; 
     dims[0] = nchunk;
     dims[1] = 3;

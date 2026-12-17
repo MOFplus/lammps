@@ -26,13 +26,13 @@ namespace LAMMPS_NS {
 
 class Pairnb3nTest : public Pair {
  public:
- Pairnb3nTest(class LAMMPS *);
+  Pairnb3nTest(class LAMMPS *);
   ~Pairnb3nTest() override;
   void compute(int, int) override;
   void settings(int, char **) override;
   void coeff(int, char **) override;
   void init_style() override;
-  // double init_one(int, int) override;
+  double init_one(int, int) override;
   // double single(int, int, int, int, double, double, double, double &) override;
 
  protected:
@@ -45,7 +45,7 @@ class Pairnb3nTest : public Pair {
   void allocate();
 };
 
-}    
+}    // namespace LAMMPS_NS
 
 #endif
 #endif

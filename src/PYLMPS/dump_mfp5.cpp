@@ -430,6 +430,9 @@ void DumpMFP5::openfile()
       rest_vel_dset = H5Dopen(restart_group, "vel", H5P_DEFAULT);
       rest_cell_dset = H5Dopen(restart_group, "cell", H5P_DEFAULT);
       rest_img_dset = H5Dopen(restart_group, "img", H5P_DEFAULT);
+
+      nstep_attr = H5Aopen(restart_group, "nstep", H5P_DEFAULT);
+      valid_attr = H5Aopen(restart_group, "valid", H5P_DEFAULT);
       //printf("mfp5 restart dsets opened\n");
     }
 
@@ -576,7 +579,7 @@ int DumpMFP5::modify_param(int narg, char **arg)
 
 void DumpMFP5::write_frame()
 {
-  int local_step;
+  bigint local_step;
   double local_time;
   double cell[9];
   int i;
@@ -608,10 +611,10 @@ void DumpMFP5::write_frame()
   if (every_xyz>0) {
     if (local_step % (every_xyz*every_dump) == 0) {
       if (dump_count == 0) {
-       statcode = write_data(xyz_dset, 3, dump_xyz); 
+        statcode = write_data(xyz_dset, 3, dump_xyz); 
       }
       else {
-       statcode = append_data(xyz_dset, 3, dump_xyz); 
+        statcode = append_data(xyz_dset, 3, dump_xyz); 
       }
     }
   }
@@ -679,10 +682,16 @@ void DumpMFP5::write_frame()
 
   if (every_restart>0){
     if (local_step % (every_restart*every_dump) == 0) {
+      // make restart invalid before writing and valid again after writing
+      hbool_t valid = 0; //FALSE
+      H5Awrite(valid_attr, H5T_NATIVE_HBOOL, &valid);
       statcode = write_data(rest_xyz_dset, 2, dump_xyz);
       statcode = write_data(rest_vel_dset, 2, dump_vel);
       statcode = write_data(rest_cell_dset, 2, cell);
       statcode = write_data_int(rest_img_dset, 2, dump_img);
+      H5Awrite(nstep_attr, H5T_NATIVE_INT64, &local_step);
+      valid = 1; //TRUE
+      H5Awrite(valid_attr, H5T_NATIVE_HBOOL, &valid);
     }
   }
 

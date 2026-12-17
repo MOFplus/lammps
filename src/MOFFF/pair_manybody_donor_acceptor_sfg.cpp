@@ -14,6 +14,7 @@
 
 /* ----------------------------------------------------------------------
    Contributing author: Kim Kirschenberger
+   (Code based on H-Bond dreiding potentials)
 ------------------------------------------------------------------------- */
 
 #include "pair_manybody_donor_acceptor_sfg.h"
@@ -44,8 +45,9 @@ using namespace MathSpecial;
 
 PairManybodyDonorAcceptorSFG::PairManybodyDonorAcceptorSFG(LAMMPS *lmp) : Pair(lmp)
 {
-  no_virial_fdotr_compute = 1;
+  single_enable = 0;
   restartinfo = 0;
+  manybody_flag = 1;
 
   nparams = maxparam = 0;
   params = nullptr;
@@ -152,18 +154,19 @@ void PairManybodyDonorAcceptorSFG::compute(int eflag, int vflag)
       double a_s  = pm.a_s;
       double rp_0 = pm.rp_0;
       double rs_0 = pm.rs_0;
+      double sq_cutoff = pow(pm.cutoff_dsf, 2.0);
 
       int c1_id, c2_id;
       c1_id = atom->map(special[i][0]);
       c2_id = atom->map(special[i][1]);
-      if (sqrt(rsq) >= pm.cutoff_dsf) {
+      if (rsq >= sq_cutoff) {
         continue;
       }
       // RIC calculation
       r_DA[0] = x[j][0] - x[i][0];
       r_DA[1] = x[j][1] - x[i][1];
       r_DA[2] = x[j][2] - x[i][2];
-      domain->minimum_image(FLERR, r_DA);
+
       r_DA_sq = r_DA[0]*r_DA[0] + r_DA[1]*r_DA[1] + r_DA[2]*r_DA[2];
       norm_da = sqrt(r_DA_sq);
 
@@ -307,7 +310,9 @@ void PairManybodyDonorAcceptorSFG::compute(int eflag, int vflag)
     if (evflag) ev_tally4(j,c1_id,c2_id,i,E_sfg,fj,fc1,fc2,r_DA,r_DC1,r_DC2);
     }
   }
-
+  if (vflag_fdotr) {
+    virial_fdotr_compute();
+  }
 }
 
 /* ----------------------------------------------------------------------
@@ -351,7 +356,6 @@ void PairManybodyDonorAcceptorSFG::settings(int narg, char **arg)
 
 void PairManybodyDonorAcceptorSFG::coeff(int narg, char **arg)
 {
-  // printf("%d\n",narg);
   if (narg != 9) {
     error->all(FLERR,"Incorrect args for pair coefficients, need 6 (2 ids, 1 donor/acceptor, 3 pars)");
   }
@@ -430,21 +434,35 @@ void PairManybodyDonorAcceptorSFG::coeff(int narg, char **arg)
 
 void PairManybodyDonorAcceptorSFG::init_style()
 {
-//   // molecular system required to use special list to find H atoms
+//   // molecular system required to use special list to find donor-attached atoms
 //   // tags required to use special list
 //   // pair newton on required since are looping over D atoms
 //   //   and computing forces on A,H which may be on different procs
 
    if (atom->molecular == Atom::ATOMIC)
-     error->all(FLERR,"Pair style hbond/dreiding requires molecular system");
+     error->all(FLERR,"Pair style manybody/donor/acceptor/sfg requires molecular system");
    if (atom->tag_enable == 0)
-     error->all(FLERR,"Pair style hbond/dreiding requires atom IDs");
+     error->all(FLERR,"Pair style manybody/donor/acceptor/sfg requires atom IDs");
    if (atom->map_style == Atom::MAP_NONE)
-     error->all(FLERR,"Pair style hbond/dreiding requires an atom map, "
+     error->all(FLERR,"Pair style manybody/donor/acceptor/sfg requires an atom map, "
                 "see atom_modify");
    if (force->newton_pair == 0)
-     error->all(FLERR,"Pair style hbond/dreiding requires newton pair on");
+     error->all(FLERR,"Pair style manybody/donor/acceptor/sfg requires newton pair on");
 
   neighbor->add_request(this, NeighConst::REQ_FULL);
 }
 
+double PairManybodyDonorAcceptorSFG::init_one(int i, int j)
+{
+  if (setflag[i][j] == 0) error->all(FLERR, "All pair coeffs are not set");
+
+  int m;
+  m = type2param[i][j];
+  if (m < 0) {
+    printf("You should not be here?\n");
+  }
+  const Param &pm = params[m];
+  double sq_cutoff = pow(pm.cutoff_dsf, 2.0);
+
+  return pm.cutoff_dsf;
+}

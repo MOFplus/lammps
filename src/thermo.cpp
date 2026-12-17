@@ -350,14 +350,14 @@ void Thermo::init()
   if (index_pe >= 0) pe = computes[index_pe];
 
   // RS check if we write to mfp5 and the file is open and properly formatted
-  if (mfp5file > 0) {
-    utils::logmesg(lmp, "Thermo output will be written to mfp5 file.\n");
+  if ((comm->me == 0) && (mfp5file > 0)) {
+    utils::logmesg(lmp, "Thermo output will be written to mfp5 file every {} steps.\n", output->thermo_every);
     // check if file is open and properly formatted by trying to open the group for the first stage
     stage_group = H5Gopen(mfp5file, stage_name, H5P_DEFAULT);
     if (stage_group < 0) error->all(FLERR, "Thermo mfp5 file is not properly formatted or stage group cannot be opened");
-    traj_group  = H5Gopen(stage_group, "traj", H5P_DEFAULT);
-    if (traj_group < 0) error->all(FLERR, "Thermo mfp5 file is not properly formatted or traj group cannot be opened");
-    thermo_dset = H5Dopen(traj_group, "thermo", H5P_DEFAULT);
+    // traj_group  = H5Gopen(stage_group, "traj", H5P_DEFAULT);
+    // if (traj_group < 0) error->all(FLERR, "Thermo mfp5 file is not properly formatted or traj group cannot be opened");
+    thermo_dset = H5Dopen(stage_group, "thermo", H5P_DEFAULT);
     if (thermo_dset < 0) error->all(FLERR, "Thermo mfp5 file is not properly formatted or thermo dataset cannot be opened");
     hid_t dspace = H5Dget_space(thermo_dset);
     const int ndims = H5Sget_simple_extent_ndims(dspace);
@@ -518,15 +518,22 @@ void Thermo::compute(int flag)
     if (flushflag) utils::flush_buffers(lmp);
   }
 
-  if (mfp5file > 0) {
+  if ((comm->me == 0) && (mfp5file > 0)) {
     // RS write data from thermo_values to mfp5 file (thermo_dset)
     herr_t status;
     status = 0;
-    if (firststep == 0) {
+    // find out which row to write here. For the first row we can just write, 
+    // for further rows we have to extend.
+    // row = ntimestep/output->thermo_every ... if 0 -> first row.
+    // for extension we could skip writing if row was written already 
+    row = ntimestep / output->thermo_every;
+    if (row == 0) {
       // write data
+      // printf("DEBUG write first line of thermo data to mfp5 file\n");
       status = H5Dwrite(thermo_dset, H5T_IEEE_F64LE, H5S_ALL, H5S_ALL, H5P_DEFAULT, thermo_values);
       if (status < 0) error->all(FLERR, "Error writing thermo data to mfp5 file");
-    } else {
+      last_row = 0;
+    } else if (row > last_row) {
       // append data by incrementing first dim with 1
       hid_t dspace = H5Dget_space(thermo_dset);
       hsize_t dims[2];
@@ -539,6 +546,8 @@ void Thermo::compute(int flag)
       dspace = H5Dget_space(thermo_dset);
       hsize_t offset[2] = {dims[0]-1, 0};
       hsize_t count[2] = {1, dims[1]};
+      // printf("DEBUG write line of thermo data to mfp5 file at row %ld\n", dims[0]-1);
+      // printf("DEBUG offset: %ld, %ld\n", offset[0], offset[1]);
       status = H5Sselect_hyperslab(dspace, H5S_SELECT_SET, offset, nullptr, count, nullptr);
       if (status < 0) error->all(FLERR, "Error selecting hyperslab for thermo data in mfp5 file");
       hid_t mspace = H5Screate_simple(1, dims+1, nullptr);
@@ -547,6 +556,9 @@ void Thermo::compute(int flag)
       if (status < 0) error->all(FLERR, "Error writing thermo data to mfp5 file");
       H5Sclose(dspace);
       H5Sclose(mspace);
+      last_row = row;
+    } else {
+      //printf("DEBUG skip overwrite line of thermo data to mfp5 file at row %ld\n", row);
     }
     if (status < 0) error->all(FLERR, "Error writing thermo data to mfp5 file");
   }

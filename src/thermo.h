@@ -109,8 +109,9 @@ class Thermo : protected Pointers {
   double *thermo_values; // array of doubles to store data
   hid_t mfp5file;
   hid_t thermo_dset;
-  hid_t traj_group;
+  // hid_t traj_group;
   hid_t stage_group;
+  uint64_t row, last_row; // row, last_row in mfp5 file to write thermo data to
   char *stage_name;
   double tvalue;         //RS double value to be written to thermo_value array
 
